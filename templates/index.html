@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-color="pink">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Microscope Specimen Calculator</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <!-- Advanced Dynamic Background -->
+    <div class="background-container">
+        <div class="mesh-blob blob-1"></div>
+        <div class="mesh-blob blob-2"></div>
+        <div class="mesh-blob blob-3"></div>
+    </div>
+
+    <!-- Main Container Layout -->
+    <div class="container">
+
+        <!-- Controls: Swatch Picker & Theme Toggle -->
+        <div class="toolbar glass-panel">
+            <div class="color-swatches" title="Change Accent Color">
+                <button class="swatch bg-pink active" data-c="pink" aria-label="Pink"></button>
+                <button class="swatch bg-purple" data-c="purple" aria-label="Purple"></button>
+                <button class="swatch bg-red" data-c="red" aria-label="Red"></button>
+                <button class="swatch bg-blue" data-c="blue" aria-label="Blue"></button>
+            </div>
+            <div class="divider"></div>
+            <button id="themeToggleBtn" class="theme-toggle" title="Toggle Light/Dark Theme">🌓</button>
+        </div>
+
+        <!-- Glassmorphism Form Card -->
+        <main class="glass-card main-content">
+            <header>
+                <h1>Specimen Calculator</h1>
+                <p class="subtitle">Enter image scale details to compute the true, real-life specimen size.</p>
+            </header>
+
+            <!-- Flash alerts -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <ul class="flashes">
+                {% for category, message in messages %}
+                <li class="flash-msg {{ category }}">{{ message }}</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+            {% endwith %}
+
+            <form action="{{ url_for('index') }}" method="POST" class="calc-form">
+                <div class="form-group">
+                    <label for="username">Researcher / Username</label>
+                    <input type="text" id="username" name="username" placeholder="e.g. Dr. Ace Lovelace" required
+                        autocomplete="name">
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="magnification">Magnification</label>
+                        <input type="number" id="magnification" name="magnification" step="any" placeholder="e.g. 40"
+                            required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="image_size">Image Size</label>
+                        <div class="input-with-dropdown">
+                            <input type="number" id="image_size" name="image_size" step="any" placeholder="e.g. 15.5"
+                                required>
+                            <select id="unit" name="unit" class="unit-select">
+                                <option value="mm">mm</option>
+                                <option value="µm">µm</option>
+                                <option value="nm">nm</option>
+                                <option value="cm">cm</option>
+                                <option value="dm">dm</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-primary">Calculate Result</button>
+            </form>
+        </main>
+
+        <!-- Glassmorphism Records Table -->
+        <section class="glass-card records-content">
+            <header>
+                <h2>Calculation Timeline</h2>
+            </header>
+
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Researcher</th>
+                            <th>Mag.</th>
+                            <th>Image Size</th>
+                            <th>True Size</th>
+                            <th class="date-col">Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if calculations %}
+                        {% for row in calculations %}
+                        <tr>
+                            <td class="bold-text">{{ row.username }}</td>
+                            <td>{{ "{:,.1f}".format(row.magnification) }}x</td>
+                            <td>{{ "{:,.2f}".format(row.image_size) }} <span class="unit-badge">{{ row.unit }}</span>
+                            </td>
+                            <td class="highlight">{{ "{:,.4f}".format(row.actual_size) }} <span class="unit-badge">{{
+                                    row.unit }}</span></td>
+                            <td class="date-col">{{ row.created_at[:10] }}</td>
+                        </tr>
+                        {% endfor %}
+                        {% else %}
+                        <tr>
+                            <td colspan="5" class="empty-state">No past logs detected. Store your first metric above.
+                            </td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Footer Branding -->
+        <footer class="branding">
+            &copy; 2026 acecodes
+        </footer>
+
+    </div>
+
+    <!-- Frontend UI Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const htmlEl = document.documentElement;
+            const themeBtn = document.getElementById('themeToggleBtn');
+            const swatches = document.querySelectorAll('.swatch');
+
+            // 1. Initial State Load
+            const savedTheme = localStorage.getItem('app-theme') || 'dark';
+            const savedColor = localStorage.getItem('app-color') || 'pink';
+
+            htmlEl.setAttribute('data-theme', savedTheme);
+            htmlEl.setAttribute('data-color', savedColor);
+
+            updateSwatchActive(savedColor);
+
+            // 2. Theme Toggling
+            themeBtn.addEventListener('click', () => {
+                const isDark = htmlEl.getAttribute('data-theme') === 'dark';
+                const nextTheme = isDark ? 'light' : 'dark';
+                htmlEl.setAttribute('data-theme', nextTheme);
+                localStorage.setItem('app-theme', nextTheme);
+            });
+
+            // 3. Color Swatch Listening
+            swatches.forEach(swatch => {
+                swatch.addEventListener('click', (e) => {
+                    const pickedColor = swatch.getAttribute('data-c');
+                    htmlEl.setAttribute('data-color', pickedColor);
+                    localStorage.setItem('app-color', pickedColor);
+                    updateSwatchActive(pickedColor);
+                });
+            });
+
+            // Helper to swap active rings on the swatches
+            function updateSwatchActive(color) {
+                swatches.forEach(s => {
+                    if (s.getAttribute('data-c') === color) {
+                        s.classList.add('active');
+                    } else {
+                        s.classList.remove('active');
+                    }
+                });
+            }
+        });
+    </script>
+</body>
+
+</html>
